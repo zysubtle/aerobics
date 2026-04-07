@@ -115,6 +115,14 @@ typedef struct MLWalk16Result {
 - `validStageCount`：有效阶段数，通常为 `0/1/2`
 - `terminationReason`：结束原因
 
+## 阶段判定方式
+
+当前版本不再按固定距离硬切前后半段，而是按有效性实时锁定阶段：
+
+- 第一段：从测试开始持续监测，直到首次满足有效阶段条件
+- 第二段：以第一段已有效为前提，再持续监测直到第二段也满足有效阶段条件
+- 如果测试结束时只有一段有效，算法会退化为“1 个实测阶段 + 1 个先验锚点”继续估算，以提升出值率
+
 ## 调用示例
 
 ### 速度输入
@@ -185,6 +193,19 @@ ml_walk16_get_result(&ctx, &result);
 - 步数模式下 `heightM` 范围：`1.20~2.20`
 - 推荐固定周期上报样本，例如 `1Hz`
 - `distanceDeltaM` 传本周期增量，不要传累计距离
+
+## 阶段相关错误码
+
+针对原先较粗的 `ERR_MSG_STAGE_COUNT`，当前已拆分为：
+
+- `ERR_MSG_STAGE_EMPTY`
+  - 没有形成任何可分析阶段
+- `ERR_MSG_STAGE_SAMPLE_MISSING`
+  - 阶段内缺少有效心率或速度样本
+- `ERR_MSG_STAGE_HR_INVALID`
+  - 阶段代表性心率不在有效建模范围
+- `ERR_MSG_STAGE_ANCHOR_MISSING`
+  - 阶段存在，但不足以构造最终拟合锚点
 
 ## 编译与运行
 

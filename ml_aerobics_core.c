@@ -1,6 +1,7 @@
 #include "ml_aerobics_core.h"
 
 #include <math.h>
+#include <stdio.h>
 
 #define ML_WALK16_AEROBICS_SMOOTH_ALPHA_OLD  (0.8f)
 #define ML_WALK16_AEROBICS_SMOOTH_ALPHA_NEW  (0.2f)
@@ -282,10 +283,10 @@ uint8_t ml_walk16_finalize_stage_summary(const ml_walk16_stage_stats_t *stats,
     int validRatio;
 
     if ((stats == NULL) || (summary == NULL) || (stats->totalSamples == 0U)) {
-        return ERR_MSG_STAGE_COUNT;
+        return ERR_MSG_STAGE_EMPTY;
     }
     if ((stats->heartRateCount == 0U) || (stats->speedCount == 0U)) {
-        return ERR_MSG_STAGE_COUNT;
+        return ERR_MSG_STAGE_SAMPLE_MISSING;
     }
 
     representativeHeartRate = stats->heartRateSum / (float)stats->heartRateCount;
@@ -319,6 +320,32 @@ uint8_t ml_walk16_finalize_stage_summary(const ml_walk16_stage_stats_t *stats,
     summary->speedCv = RoundTo2Decimals(speedCv);
     summary->validSampleRatio = ClampU8(validRatio);
     summary->qualityScore = ClampU8(qualityScore);
+    if (summary->durationSec < 60.0f) {
+        printf("steadyState invalid: durationSec=%.2f\n", summary->durationSec);
+    }
+    if (summary->validSampleRatio < 70U) {
+        printf("steadyState invalid: validSampleRatio=%u\n",
+            summary->validSampleRatio);
+    }
+    if (avgSqi < 60.0f) {
+        printf("steadyState invalid: avgSqi=%.2f\n", avgSqi);
+    }
+    if (summary->heartRateStdDev > 6.0f) {
+        printf("steadyState invalid: heartRateStdDev=%.2f\n",
+            summary->heartRateStdDev);
+    }
+    if (summary->speedCv > 0.15f) {
+        printf("steadyState invalid: speedCv=%.2f\n", summary->speedCv);
+    }
+    if (summary->representativeHeartRate <= (float)(silentHeartRate + 5)) {
+        printf("steadyState invalid: representativeHeartRate=%.2f\n",
+            summary->representativeHeartRate);
+    }
+    if (summary->representativeSpeedMps < 0.6f) {
+        printf("steadyState invalid: representativeSpeedMps=%.2f\n",
+            summary->representativeSpeedMps);
+    }
+
     summary->steadyState =
         (summary->durationSec >= 60.0f) &&
         (summary->validSampleRatio >= 70U) &&
@@ -338,16 +365,16 @@ uint8_t ml_walk16_build_anchor_from_stage(
     float ratio;
 
     if ((summary == NULL) || (anchor == NULL)) {
-        return ERR_MSG_STAGE_COUNT;
+        return ERR_MSG_STAGE_ANCHOR_MISSING;
     }
     if (maxHeartRate <= silentHeartRate) {
         return ERR_MSG_HR_RANGE;
     }
     if (summary->representativeHeartRate <= (float)silentHeartRate) {
-        return ERR_MSG_STAGE_COUNT;
+        return ERR_MSG_STAGE_HR_INVALID;
     }
     if (summary->representativeHeartRate >= (float)maxHeartRate) {
-        return ERR_MSG_STAGE_COUNT;
+        return ERR_MSG_STAGE_HR_INVALID;
     }
 
     reserve = (float)(maxHeartRate - silentHeartRate);

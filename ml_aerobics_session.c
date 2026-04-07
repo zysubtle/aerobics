@@ -1,9 +1,25 @@
 #include "ml_aerobics_core.h"
 #include "ml_aerobics_session.h"
 
+#include <stdio.h>
+
 static uint8_t IsStageValid(const ml_walk16_stage_summary_t *summary) {
     if (summary == NULL) {
         return 0U;
+    }
+
+    if (summary->steadyState == 0U) {
+        printf("stage invalid: steadyState=%u\n", summary->steadyState);
+    }
+    if (summary->durationSec < 90.0f) {
+        printf("stage invalid: durationSec=%.2f\n", summary->durationSec);
+    }
+    if (summary->qualityScore < 55U) {
+        printf("stage invalid: qualityScore=%u\n", summary->qualityScore);
+    }
+    if (summary->validSampleRatio < 70U) {
+        printf("stage invalid: validSampleRatio=%u\n",
+            summary->validSampleRatio);
     }
 
     return (summary->steadyState != 0U) &&
@@ -24,7 +40,8 @@ static uint8_t ResolveTerminationReason(const ml_walk16_ctx_t *ctx) {
     if (ctx->terminationReason != ML_WALK16_TERMINATION_NONE) {
         return ctx->terminationReason;
     }
-    if (ctx->motionDistanceM >= ML_WALK16_TARGET_DISTANCE_M) {
+    if ((ctx->backStageLocked != 0U) ||
+        (ctx->motionDistanceM >= ML_WALK16_TARGET_DISTANCE_M)) {
         return ML_WALK16_TERMINATION_COMPLETED;
     }
     if (ctx->elapsedSec > 0.0f) {
@@ -38,10 +55,60 @@ static void AppendMotionSample(ml_walk16_ctx_t *ctx, uint8_t heartRate,
     uint8_t speedValid, uint8_t sqi) {
     ml_walk16_stage_stats_t *stageStats;
 
-    stageStats = (ctx->motionDistanceM < ML_WALK16_STAGE_SPLIT_DISTANCE_M) ?
-        &ctx->frontStage : &ctx->backStage;
-    ml_walk16_append_stage_sample(stageStats, heartRate, speedMps, distanceDeltaM,
-        dtSec, heartRateValid, speedValid, sqi);
+    if (ctx->frontStageLocked == 0U) {
+        stageStats = &ctx->frontStage;
+    } else if (ctx->backStageLocked == 0U) {
+        stageStats = &ctx->backStage;
+    } else {
+        stageStats = NULL;
+    }
+
+    if (stageStats != NULL) {
+        ml_walk16_append_stage_sample(stageStats, heartRate, speedMps,
+            distanceDeltaM, dtSec, heartRateValid, speedValid, sqi);
+    }
+}
+
+static uint8_t TryLockStage(ml_walk16_ctx_t *ctx, ml_walk16_stage_stats_t *stats,
+    uint8_t *lockedFlag) {
+    ml_walk16_stage_summary_t summary;
+
+    if ((ctx == NULL) || (stats == NULL) || (lockedFlag == NULL) ||
+        (*lockedFlag != 0U)) {
+        return 0U;
+    }
+
+    (void)memset(&summary, 0, sizeof(summary));
+    if (ml_walk16_finalize_stage_summary(stats, (int)ctx->user.silentHeartRate,
+        &summary) != ERR_MSG_NORM) {
+        return 0U;
+    }
+    if (IsStageValid(&summary) == 0U) {
+        return 0U;
+    }
+
+    *lockedFlag = 1U;
+    return 1U;
+}
+
+static void UpdateStageLockState(ml_walk16_ctx_t *ctx) {
+    if (ctx == NULL) {
+        return;
+    }
+
+    if (ctx->frontStageLocked == 0U) {
+        if (TryLockStage(ctx, &ctx->frontStage, &ctx->frontStageLocked) != 0U) {
+            ml_walk16_clear_stage_stats(&ctx->backStage);
+        }
+        return;
+    }
+
+    if (ctx->backStageLocked == 0U) {
+        if (TryLockStage(ctx, &ctx->backStage, &ctx->backStageLocked) != 0U) {
+            ctx->state = ML_WALK16_STATE_FINISHED;
+            ctx->terminationReason = ML_WALK16_TERMINATION_COMPLETED;
+        }
+    }
 }
 
 static int FinalizeFromAnchors(const ml_walk16_ctx_t *ctx,
@@ -134,6 +201,11 @@ int ml_walk16_push_speed_sample(ml_walk16_ctx_t *ctx,
         ++ctx->poorSignalStreak;
     } else {
         ctx->poorSignalStreak = 0U;
+    }
+
+    UpdateStageLockState(ctx);
+    if (ctx->state == ML_WALK16_STATE_FINISHED) {
+        return ERR_MSG_NORM;
     }
 
     if (ctx->poorSignalStreak >= 20U) {
@@ -230,16 +302,20 @@ int ml_walk16_get_result(ml_walk16_ctx_t *ctx, ml_walk16_result_t *result) {
     (void)memset(&frontSummary, 0, sizeof(frontSummary));
     (void)memset(&backSummary, 0, sizeof(backSummary));
 
-    if ((ctx->frontStage.totalSamples > 0U) &&
+    if (((ctx->frontStageLocked != 0U) || (ctx->frontStage.totalSamples > 0U)) &&
         (ml_walk16_finalize_stage_summary(&ctx->frontStage,
         (int)ctx->user.silentHeartRate, &frontSummary) == ERR_MSG_NORM)) {
-        frontValid = IsStageValid(&frontSummary);
+        frontValid = (ctx->frontStageLocked != 0U) ? 1U
+            : IsStageValid(&frontSummary);
+        printf("frontValid=%u\n", frontValid);
     }
 
-    if ((ctx->backStage.totalSamples > 0U) &&
+    if (((ctx->backStageLocked != 0U) || (ctx->backStage.totalSamples > 0U)) &&
         (ml_walk16_finalize_stage_summary(&ctx->backStage,
         (int)ctx->user.silentHeartRate, &backSummary) == ERR_MSG_NORM)) {
-        backValid = IsStageValid(&backSummary);
+        backValid = (ctx->backStageLocked != 0U) ? 1U
+            : IsStageValid(&backSummary);
+        printf("backValid=%u\n", backValid);
     }
 
     updatedMaxHeartRate = ml_walk16_update_max_heart_rate(
@@ -270,14 +346,45 @@ int ml_walk16_get_result(ml_walk16_ctx_t *ctx, ml_walk16_result_t *result) {
             validStageCount = 1U;
             averageQualityScore = backSummary.qualityScore;
         }
+    } else if (frontValid != 0U) {
+        if (ml_walk16_build_anchor_from_stage(&frontSummary,
+            (int)ctx->user.silentHeartRate, updatedMaxHeartRate, 4.0f,
+            &anchors[anchorCount]) == ERR_MSG_NORM) {
+            ++anchorCount;
+            BuildPriorAnchor((int)ctx->user.silentHeartRate, updatedMaxHeartRate,
+                1.0f, &anchors[anchorCount]);
+            ++anchorCount;
+            validStageCount = 1U;
+            averageQualityScore = frontSummary.qualityScore;
+        }
     }
 
     if (anchorCount == 0U) {
+        uint8_t stageErr = ERR_MSG_STAGE_ANCHOR_MISSING;
+
+        if ((ctx->frontStage.totalSamples == 0U) && (ctx->backStage.totalSamples == 0U)) {
+            stageErr = ERR_MSG_STAGE_EMPTY;
+        } else if (((ctx->frontStage.totalSamples > 0U) &&
+            ((ctx->frontStage.heartRateCount == 0U) ||
+            (ctx->frontStage.speedCount == 0U))) ||
+            ((ctx->backStage.totalSamples > 0U) &&
+            ((ctx->backStage.heartRateCount == 0U) ||
+            (ctx->backStage.speedCount == 0U)))) {
+            stageErr = ERR_MSG_STAGE_SAMPLE_MISSING;
+        } else if (((ctx->frontStage.heartRateCount > 0U) &&
+            ((ctx->frontStage.heartRateSum / (float)ctx->frontStage.heartRateCount) <=
+            (float)ctx->user.silentHeartRate)) ||
+            ((ctx->backStage.heartRateCount > 0U) &&
+            ((ctx->backStage.heartRateSum / (float)ctx->backStage.heartRateCount) <=
+            (float)ctx->user.silentHeartRate))) {
+            stageErr = ERR_MSG_STAGE_HR_INVALID;
+        }
+
         ml_walk16_reset_result(result);
         result->terminationReason = ML_WALK16_TERMINATION_INSUFFICIENT_DATA;
-        result->errMsg = ERR_MSG_STAGE_COUNT;
+        result->errMsg = stageErr;
         result->validStageCount = (frontValid != 0U) ? 1U : 0U;
-        return ERR_MSG_STAGE_COUNT;
+        return stageErr;
     }
 
     return FinalizeFromAnchors(ctx, anchors, anchorCount, validStageCount,

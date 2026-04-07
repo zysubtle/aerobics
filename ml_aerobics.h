@@ -29,10 +29,14 @@
 #define ERR_MSG_HR_RANGE                (6U)
 #define ERR_MSG_AEROBICS                (7U)
 #define ERR_MSG_STAGE_COUNT             (8U)
-#define ERR_MSG_SESSION_STATE           (9U)
-#define ERR_MSG_SIGNAL_QUALITY          (10U)
-#define ERR_MSG_HEIGHT                  (11U)
-#define ERR_MSG_SAMPLE_INTERVAL         (12U)
+#define ERR_MSG_STAGE_EMPTY             (9U)
+#define ERR_MSG_STAGE_SAMPLE_MISSING    (10U)
+#define ERR_MSG_STAGE_HR_INVALID        (11U)
+#define ERR_MSG_STAGE_ANCHOR_MISSING    (12U)
+#define ERR_MSG_SESSION_STATE           (13U)
+#define ERR_MSG_SIGNAL_QUALITY          (14U)
+#define ERR_MSG_HEIGHT                  (15U)
+#define ERR_MSG_SAMPLE_INTERVAL         (16U)
 
 typedef enum MLWalk16State {
     ML_WALK16_STATE_IDLE = 0,
@@ -113,6 +117,8 @@ typedef struct MLWalk16Context {
     float walkHeightM;
     float elapsedSec;
     float motionDistanceM;
+    uint8_t frontStageLocked;
+    uint8_t backStageLocked;
     uint16_t poorSignalStreak;
     ml_walk16_termination_reason_t terminationReason;
     ml_walk16_stage_stats_t frontStage;
