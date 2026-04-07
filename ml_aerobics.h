@@ -1,68 +1,137 @@
 #ifndef _ML_AEROBICS_H_
 #define _ML_AEROBICS_H_
+
 #include <stdint.h>
 #include <string.h>
 
-// debug output
-#define ALGO_ML_AEROBICS_LOG_ENABLE
+#define ML_WALK16_TARGET_DISTANCE_M     (1600.0f)
+#define ML_WALK16_STAGE_SPLIT_DISTANCE_M (800.0f)
+#define ML_WALK16_MIN_AGE               (10U)
+#define ML_WALK16_MAX_AGE               (90U)
+#define ML_WALK16_MIN_SILENT_HR         (35U)
+#define ML_WALK16_MAX_SILENT_HR         (120U)
+#define ML_WALK16_MIN_MAX_HR            (120U)
+#define ML_WALK16_MAX_MAX_HR            (230U)
+#define ML_WALK16_MIN_HEIGHT_M          (1.20f)
+#define ML_WALK16_MAX_HEIGHT_M          (2.20f)
+#define ML_WALK16_MAX_DURATION_SEC      (1200.0f)
+#define ML_WALK16_MIN_DURATION_SEC      (300.0f)
+#define ML_WALK16_HR_RESERVE_LIMIT      (0.78f)
+#define ML_WALK16_LAST_AEROBICS_NONE    (-1.0f)
+#define ML_WALK16_LAST_AEROBICS_UNUSED  (-2.0f)
 
-#define HEART_RATES_SIZE            (360U)   // 代表性心率所需采样点数
-#define MIN_DISTANCE                (822.0f) // 12 分钟跑有效距离下限，单位 m
-#define MAX_DISTANCE                (5000.0f)// 12 分钟跑有效距离上限，单位 m
-#define MIN_AGE                     (10U)    // 合法年龄下限
-#define MAX_AGE                     (90U)    // 合法年龄上限
-#define MIN_SILENT_HEART_RATE       (35U)    // 静息心率下限
-#define MAX_SILENT_HEART_RATE       (120U)   // 静息心率上限
-#define MIN_MAX_HEART_RATE          (120U)   // 最大心率下限
-#define MAX_MAX_HEART_RATE          (230U)   // 最大心率上限
-#define HR_REP_TRIM_RATIO           (0.10f)  // 代表性心率截尾比例
-#define FIT_WEIGHT_MEASURED         (4.0f)   // 拟合时实测点权重
-#define FIT_WEIGHT_PRIOR            (1.0f)   // 拟合时先验点权重
-#define FIT_RMID_MIN                (0.05f)  // 心率储备比例下限保护
-#define FIT_RMID_MAX                (0.98f)  // 心率储备比例上限保护
-#define AEROBICS_MIN                (15.0f)  // 有氧能力结果下限保护
-#define AEROBICS_MAX                (80.0f)  // 有氧能力结果上限保护
-#define LAST_AEROBICS_NONE          (-1.0f)  // 不存在上一次有氧能力值
-#define LAST_AEROBICS_EXPCEPTION    (-2.0f)  // 平滑逻辑未使用历史值
+#define ERR_MSG_NORM                    (0U)
+#define ERR_MSG_NULL_INFO               (1U)
+#define ERR_MSG_AGE                     (2U)
+#define ERR_MSG_SEX                     (3U)
+#define ERR_MSG_SILENT_HR               (4U)
+#define ERR_MSG_MAX_HR                  (5U)
+#define ERR_MSG_HR_RANGE                (6U)
+#define ERR_MSG_AEROBICS                (7U)
+#define ERR_MSG_STAGE_COUNT             (8U)
+#define ERR_MSG_SESSION_STATE           (9U)
+#define ERR_MSG_SIGNAL_QUALITY          (10U)
+#define ERR_MSG_HEIGHT                  (11U)
+#define ERR_MSG_SAMPLE_INTERVAL         (12U)
 
-// 错误码定义
-#define ERR_MSG_NORM                (0U)  // 无错误
-#define ERR_MSG_HR_SIZE             (1U)  // 心率数组长度错误
-#define ERR_MSG_DISTANCE            (2U)  // 距离不在有效范围内
-#define ERR_MSG_NULL_INFO           (3U)  // 输入结构体为空
-#define ERR_MSG_AGE                 (4U)  // 年龄不在有效范围内
-#define ERR_MSG_SEX                 (5U)  // 性别值非法，只能为 1 或 2
-#define ERR_MSG_SILENT_HR           (6U)  // 静息心率不在有效范围内
-#define ERR_MSG_MAX_HR              (7U)  // 最大心率不在有效范围内
-#define ERR_MSG_HR_RANGE            (8U)  // 静息心率必须小于最大心率
-#define ERR_MSG_NULL_HEART_RATES    (9U)  // 心率数组指针为空
-#define ERR_MSG_REPRESENTATIVE_HR   (10U) // 代表性心率非法
-#define ERR_MSG_AEROBICS            (11U) // 有氧能力结果非法
+typedef enum MLWalk16State {
+    ML_WALK16_STATE_IDLE = 0,
+    ML_WALK16_STATE_RUNNING = 1,
+    ML_WALK16_STATE_FINISHED = 2
+} ml_walk16_state_t;
 
+typedef enum MLWalk16InputMode {
+    ML_WALK16_INPUT_NONE = 0,
+    ML_WALK16_INPUT_SPEED = 1,
+    ML_WALK16_INPUT_STEPS = 2
+} ml_walk16_input_mode_t;
 
-// 输入结构体
-typedef struct MLAerobicsInput{
-    uint8_t silentHeartRate; // 静息心率
-    float distance; // 12分钟跑距离
-    uint8_t* heartRates; // 6分钟心率数组
-    uint16_t heartRatesSize; // 数组长度
-    uint16_t maxHeartRate; // 最大心率
-    uint8_t age; // 年龄
-    uint8_t sex; // 性别
-    float lastAerobics; // 上一次有氧能力值
-} input_t;
+typedef enum MLWalk16TerminationReason {
+    ML_WALK16_TERMINATION_NONE = 0,
+    ML_WALK16_TERMINATION_COMPLETED = 1,
+    ML_WALK16_TERMINATION_USER_STOPPED = 2,
+    ML_WALK16_TERMINATION_HR_LIMIT = 3,
+    ML_WALK16_TERMINATION_POOR_SIGNAL = 4,
+    ML_WALK16_TERMINATION_MAX_DURATION = 5,
+    ML_WALK16_TERMINATION_INSUFFICIENT_DATA = 6
+} ml_walk16_termination_reason_t;
 
+typedef struct MLWalk16User {
+    uint8_t age;
+    uint8_t sex;
+    uint8_t silentHeartRate;
+    uint16_t maxHeartRate;
+    float lastAerobics;
+} ml_walk16_user_t;
 
-// 输出结构体
-typedef struct MLAerobicsOutput{
-    float aerobics; // 有氧能力值
-    uint8_t fitnessAge; // 身体年龄
-    uint8_t errMsg; 
-} output_t;
+typedef struct MLWalk16SpeedSample {
+    uint8_t heartRate;
+    float speedMps;
+    float distanceDeltaM;
+    float dtSec;
+    uint8_t heartRateValid;
+    uint8_t speedValid;
+    uint8_t sqi;
+} ml_walk16_speed_sample_t;
 
+typedef struct MLWalk16StepSample {
+    uint8_t heartRate;
+    uint16_t deltaSteps;
+    float dtSec;
+    uint8_t heartRateValid;
+    uint8_t stepValid;
+    uint8_t sqi;
+} ml_walk16_step_sample_t;
 
-// 调用接口
-void ml_aerobics_get_result(input_t *info, output_t *result);
+typedef struct MLWalk16Result {
+    float aerobics;
+    float aerobicsRaw;
+    uint8_t confidence;
+    uint8_t validStageCount;
+    uint8_t errMsg;
+    ml_walk16_termination_reason_t terminationReason;
+} ml_walk16_result_t;
 
-#endif/*end of _ML_AEROBICS_H_ file*/
+typedef struct MLWalk16StageStats {
+    uint16_t totalSamples;
+    uint16_t validJointSamples;
+    uint16_t heartRateCount;
+    uint16_t speedCount;
+    uint32_t sqiSum;
+    float durationSec;
+    float distanceM;
+    float heartRateSum;
+    float heartRateSumSq;
+    float speedSum;
+    float speedSumSq;
+} ml_walk16_stage_stats_t;
+
+typedef struct MLWalk16Context {
+    ml_walk16_state_t state;
+    ml_walk16_input_mode_t inputMode;
+    ml_walk16_user_t user;
+    float walkHeightM;
+    float elapsedSec;
+    float motionDistanceM;
+    uint16_t poorSignalStreak;
+    ml_walk16_termination_reason_t terminationReason;
+    ml_walk16_stage_stats_t frontStage;
+    ml_walk16_stage_stats_t backStage;
+} ml_walk16_ctx_t;
+
+int ml_walk16_init_with_speed(ml_walk16_ctx_t *ctx,
+    const ml_walk16_user_t *user);
+int ml_walk16_init_with_steps(ml_walk16_ctx_t *ctx,
+    const ml_walk16_user_t *user, float heightM);
+int ml_walk16_push_speed_sample(ml_walk16_ctx_t *ctx,
+    const ml_walk16_speed_sample_t *sample);
+int ml_walk16_push_step_sample(ml_walk16_ctx_t *ctx,
+    const ml_walk16_step_sample_t *sample);
+int ml_walk16_get_result(ml_walk16_ctx_t *ctx,
+    ml_walk16_result_t *result);
+uint8_t ml_walk16_is_finished(const ml_walk16_ctx_t *ctx);
+const char *ml_walk16_termination_reason_name(
+    ml_walk16_termination_reason_t reason);
+
+#endif /* end of _ML_AEROBICS_H_ file */
 

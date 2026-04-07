@@ -1,36 +1,69 @@
 #include <stdio.h>
+
 #include "ml_aerobics.h"
+#include "ml_walk16_demo_data.h"
 
-int main(void) {
-    struct MLAerobicsInput info;
-    struct MLAerobicsOutput result;
-    uint8_t heartRates[HEART_RATES_SIZE];
-    uint16_t i;
+static void PrintResult(const ml_walk16_result_t *result) {
+    printf("aerobics: %.2f\n", result->aerobics);
+    printf("aerobics_raw: %.2f\n", result->aerobicsRaw);
+    printf("confidence: %u\n", result->confidence);
+    printf("termination_reason: %s\n",
+        ml_walk16_termination_reason_name(result->terminationReason));
+    printf("valid_stage_count: %u\n", result->validStageCount);
+    printf("errMsg: %u\n", result->errMsg);
+}
 
-    for (i = 0; i < HEART_RATES_SIZE; ++i) {
-        if (i < 40U) {
-            heartRates[i] = (uint8_t)(138U + (i % 3U));
-        } else if (i < 320U) {
-            heartRates[i] = (uint8_t)(148U + (i % 6U));
-        } else {
-            heartRates[i] = (uint8_t)(154U + (i % 4U));
+static void DemoWalk16BySampleData(void) {
+    ml_walk16_ctx_t ctx;
+    ml_walk16_result_t result;
+    size_t i;
+    size_t sampleCount;
+
+    sampleCount = sizeof(kWalk16DemoSpeedSamples) /
+        sizeof(kWalk16DemoSpeedSamples[0]);
+
+    (void)ml_walk16_init_with_speed(&ctx, &kWalk16DemoUser);
+    for (i = 0U; i < sampleCount; ++i) {
+        (void)ml_walk16_push_speed_sample(&ctx, &kWalk16DemoSpeedSamples[i]);
+        if (ml_walk16_is_finished(&ctx) != 0U) {
+            break;
         }
     }
 
-    info.silentHeartRate = 60;            // 静息心率
-    info.distance        = 2200.0f;       // 12 分钟跑距离，单位 m
-    info.heartRates      = heartRates;    // 心率数组
-    info.heartRatesSize  = HEART_RATES_SIZE;
-    info.maxHeartRate    = 184;           // 最大心率
-    info.age             = 34;
-    info.sex             = 1;             // 性别男
-    info.lastAerobics    = LAST_AEROBICS_NONE;  // 首次计算，无历史值
+    (void)ml_walk16_get_result(&ctx, &result);
 
-    ml_aerobics_get_result(&info, &result);
+    printf("=== 演示：1.6km快走真实样本数据 ===\n");
+    PrintResult(&result);
+    printf("sample_count_used: %zu\n\n", (i < sampleCount) ? (i + 1U) : i);
+}
 
-    printf("aerobics: %.2f\n", result.aerobics);
-    printf("fitnessAge: %u\n", result.fitnessAge);
-    printf("errMsg: %u\n", result.errMsg);
+static void DemoWalk16ByStepSampleData(void) {
+    ml_walk16_ctx_t ctx;
+    ml_walk16_result_t result;
+    size_t i;
+    size_t sampleCount;
 
+    sampleCount = sizeof(kWalk16DemoStepSamples) /
+        sizeof(kWalk16DemoStepSamples[0]);
+
+    (void)ml_walk16_init_with_steps(&ctx, &kWalk16DemoStepUser,
+        kWalk16DemoStepHeightM);
+    for (i = 0U; i < sampleCount; ++i) {
+        (void)ml_walk16_push_step_sample(&ctx, &kWalk16DemoStepSamples[i]);
+        if (ml_walk16_is_finished(&ctx) != 0U) {
+            break;
+        }
+    }
+
+    (void)ml_walk16_get_result(&ctx, &result);
+
+    printf("=== 演示：1.6km快走真实步数样本数据 ===\n");
+    PrintResult(&result);
+    printf("step_sample_count_used: %zu\n\n", (i < sampleCount) ? (i + 1U) : i);
+}
+
+int main(void) {
+    DemoWalk16BySampleData();
+    DemoWalk16ByStepSampleData();
     return 0;
 }
