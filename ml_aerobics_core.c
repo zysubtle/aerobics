@@ -333,11 +333,11 @@ uint8_t ml_walk16_finalize_stage_summary(const ml_walk16_stage_stats_t *stats,
     if (avgSqi < 60.0f) {
         printf("steadyState invalid: avgSqi=%.2f\n", avgSqi);
     }
-    if (summary->heartRateStdDev > 8.0f) {
+    if (summary->heartRateStdDev > 8.5f) {
         printf("steadyState invalid: heartRateStdDev=%.2f\n",
             summary->heartRateStdDev);
     }
-    if (summary->speedCv > 0.3f) {
+    if (summary->speedCv > 0.45f) {
         printf("steadyState invalid: speedCv=%.2f\n", summary->speedCv);
     }
     if (summary->representativeHeartRate <= (float)(silentHeartRate + 5)) {
@@ -353,8 +353,8 @@ uint8_t ml_walk16_finalize_stage_summary(const ml_walk16_stage_stats_t *stats,
         (summary->durationSec >= 60.0f) &&
         (summary->validSampleRatio >= 70U) &&
         (avgSqi >= 60.0f) &&
-        (summary->heartRateStdDev <= 8.0f) &&
-        (summary->speedCv <= 0.3f) &&
+        (summary->heartRateStdDev <= 8.5f) &&
+        (summary->speedCv <= 0.45f) &&
         (summary->representativeHeartRate > (float)(silentHeartRate + 5)) &&
         (summary->representativeSpeedMps >= 0.6f) ? 1U : 0U;
 
