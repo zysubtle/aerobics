@@ -6,6 +6,7 @@
 
 #define ML_WALK16_TARGET_DISTANCE_M     (1600.0f)
 #define ML_WALK16_STAGE_SPLIT_DISTANCE_M (800.0f)
+#define ML_WALK16_STAGE_MAX_GAP_SEC      (30.0f)
 #define ML_WALK16_MIN_AGE               (10U)
 #define ML_WALK16_MAX_AGE               (90U)
 #define ML_WALK16_MIN_SILENT_HR         (35U)
@@ -117,8 +118,11 @@ typedef struct MLWalk16Context {
     float walkHeightM;
     float elapsedSec;
     float motionDistanceM;
+    float stageGapSec;
     uint8_t frontStageLocked;
     uint8_t backStageLocked;
+    uint8_t backStageGapSatisfied;
+    uint8_t backStageRetryCount;
     uint16_t poorSignalStreak;
     ml_walk16_termination_reason_t terminationReason;
     ml_walk16_stage_stats_t frontStage;

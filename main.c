@@ -2,6 +2,7 @@
 
 #include "ml_aerobics.h"
 #include "ml_walk16_demo_data.h"
+#include "3308_aero_array.h"
 
 static void PrintResult(const ml_walk16_result_t *result) {
     printf("aerobics: %.2f\n", result->aerobics);
@@ -13,29 +14,29 @@ static void PrintResult(const ml_walk16_result_t *result) {
     printf("errMsg: %u\n", result->errMsg);
 }
 
-static void DemoWalk16BySampleData(void) {
-    ml_walk16_ctx_t ctx;
-    ml_walk16_result_t result;
-    size_t i;
-    size_t sampleCount;
+// static void DemoWalk16BySampleData(void) {
+//     ml_walk16_ctx_t ctx;
+//     ml_walk16_result_t result;
+//     size_t i;
+//     size_t sampleCount;
 
-    sampleCount = sizeof(kWalk16DemoSpeedSamples) /
-        sizeof(kWalk16DemoSpeedSamples[0]);
+//     sampleCount = sizeof(kWalk16DemoSpeedSamples) /
+//         sizeof(kWalk16DemoSpeedSamples[0]);
 
-    (void)ml_walk16_init_with_speed(&ctx, &kWalk16DemoUser);
-    for (i = 0U; i < sampleCount; ++i) {
-        (void)ml_walk16_push_speed_sample(&ctx, &kWalk16DemoSpeedSamples[i]);
-        if (ml_walk16_is_finished(&ctx) != 0U) {
-            break;
-        }
-    }
+//     (void)ml_walk16_init_with_speed(&ctx, &kWalk16DemoUser);
+//     for (i = 0U; i < sampleCount; ++i) {
+//         (void)ml_walk16_push_speed_sample(&ctx, &kWalk16DemoSpeedSamples[i]);
+//         if (ml_walk16_is_finished(&ctx) != 0U) {
+//             break;
+//         }
+//     }
 
-    (void)ml_walk16_get_result(&ctx, &result);
+//     (void)ml_walk16_get_result(&ctx, &result);
 
-    printf("=== 演示：1.6km快走真实样本数据 ===\n");
-    PrintResult(&result);
-    printf("sample_count_used: %zu\n\n", (i < sampleCount) ? (i + 1U) : i);
-}
+//     printf("=== 演示：1.6km快走真实样本数据 ===\n");
+//     PrintResult(&result);
+//     printf("sample_count_used: %zu\n\n", (i < sampleCount) ? (i + 1U) : i);
+// }
 
 static void DemoWalk16ByStepSampleData(void) {
     ml_walk16_ctx_t ctx;
@@ -63,7 +64,7 @@ static void DemoWalk16ByStepSampleData(void) {
 }
 
 int main(void) {
-    DemoWalk16BySampleData();
+    // DemoWalk16BySampleData();
     DemoWalk16ByStepSampleData();
     return 0;
 }

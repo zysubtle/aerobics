@@ -173,10 +173,13 @@ float ml_walk16_estimate_walk_step_length(float heightM, float cadenceSpm) {
     float ratioWalk = ML_WALK16_WALK_STEP_RATIO_BASE +
         ML_WALK16_WALK_STEP_RATIO_GAIN *
         (cadenceSpm - ML_WALK16_WALK_STEP_RATIO_CENTER_SPM);
+    float stepLengthM;
 
     ratioWalk = ClampFloat(ratioWalk, ML_WALK16_WALK_STEP_RATIO_MIN,
         ML_WALK16_WALK_STEP_RATIO_MAX);
-    return heightM * ratioWalk;
+    stepLengthM = heightM * ratioWalk;
+    // printf("stepLengthM=%.4f\n", stepLengthM);
+    return stepLengthM;
 }
 
 uint8_t ml_walk16_estimate_walk_motion_by_steps(float heightM,
@@ -330,11 +333,11 @@ uint8_t ml_walk16_finalize_stage_summary(const ml_walk16_stage_stats_t *stats,
     if (avgSqi < 60.0f) {
         printf("steadyState invalid: avgSqi=%.2f\n", avgSqi);
     }
-    if (summary->heartRateStdDev > 6.0f) {
+    if (summary->heartRateStdDev > 8.0f) {
         printf("steadyState invalid: heartRateStdDev=%.2f\n",
             summary->heartRateStdDev);
     }
-    if (summary->speedCv > 0.15f) {
+    if (summary->speedCv > 0.3f) {
         printf("steadyState invalid: speedCv=%.2f\n", summary->speedCv);
     }
     if (summary->representativeHeartRate <= (float)(silentHeartRate + 5)) {
@@ -350,8 +353,8 @@ uint8_t ml_walk16_finalize_stage_summary(const ml_walk16_stage_stats_t *stats,
         (summary->durationSec >= 60.0f) &&
         (summary->validSampleRatio >= 70U) &&
         (avgSqi >= 60.0f) &&
-        (summary->heartRateStdDev <= 6.0f) &&
-        (summary->speedCv <= 0.15f) &&
+        (summary->heartRateStdDev <= 8.0f) &&
+        (summary->speedCv <= 0.3f) &&
         (summary->representativeHeartRate > (float)(silentHeartRate + 5)) &&
         (summary->representativeSpeedMps >= 0.6f) ? 1U : 0U;
 
